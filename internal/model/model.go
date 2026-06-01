@@ -133,6 +133,8 @@ type APIResult struct {
 	SensitiveMatches []SensitiveMatch `json:"sensitive_matches,omitempty"`
 	SourceResourceID string           `json:"source_resource_id,omitempty"`
 	Confidence       string           `json:"confidence,omitempty"`
+	RiskLevel        string           `json:"risk_level,omitempty"`
+	RiskScore        int              `json:"risk_score,omitempty"`
 	RiskEvidence     []RiskEvidence   `json:"risk_evidence,omitempty"`
 	RiskHints        []string         `json:"risk_hints,omitempty"`
 	CurlCommand      string           `json:"curl_command,omitempty"`
@@ -160,9 +162,17 @@ type Summary struct {
 	ErrorTypeStats        map[string]int `json:"error_type_stats,omitempty"`
 }
 
+// OutputGuide explains how to read the exported scan result.
+type OutputGuide struct {
+	Overview       map[string]string `json:"overview,omitempty"`
+	RiskLevels     map[string]string `json:"risk_levels,omitempty"`
+	TerminalLegend []string          `json:"terminal_legend,omitempty"`
+}
+
 // ScanResult is the top-level report object.
 type ScanResult struct {
 	Meta         ScanMeta         `json:"meta"`
+	OutputGuide  OutputGuide      `json:"output_guide,omitempty"`
 	Target       TargetInfo       `json:"target"`
 	TargetURL    string           `json:"target_url"`
 	TargetOrigin string           `json:"target_origin,omitempty"`
@@ -197,6 +207,8 @@ type ExportRow struct {
 	DurationMS   int64
 	ResponseSize int
 	ContentType  string
+	RiskLevel    string
+	RiskScore    int
 	RiskTags     string
 	SourceType   string
 	Confidence   string

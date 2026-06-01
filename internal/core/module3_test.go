@@ -297,6 +297,27 @@ func TestAnalyzeRiskTags(t *testing.T) {
 	})
 }
 
+func TestAnalyzeResultsAssignsRiskLevelAndScore(t *testing.T) {
+	cfg := config.Default()
+	result := AnalyzeResults([]model.APIResult{{
+		APIURL:         "https://example.com/api/profile",
+		StatusCode:     http.StatusOK,
+		ContentType:    "application/json",
+		ResponseSample: `{"email":"admin@example.com","token":"abc.def.ghi"}`,
+		Confidence:     "high",
+	}}, cfg)
+
+	if len(result) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(result))
+	}
+	if result[0].RiskScore <= 0 {
+		t.Fatalf("expected positive risk score, got %d", result[0].RiskScore)
+	}
+	if result[0].RiskLevel == "" || result[0].RiskLevel == "info" {
+		t.Fatalf("expected elevated risk level, got %s", result[0].RiskLevel)
+	}
+}
+
 func TestRequestAllConcurrentPreservesOrder(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "slow") {
@@ -653,6 +674,12 @@ func TestRunIncludesMetaAndEntrypointResource(t *testing.T) {
 	}
 	if result.Target.ConfigSummary.TimeoutSeconds == 0 {
 		t.Fatal("expected config summary in target metadata")
+	}
+	if result.OutputGuide.Overview["api_results"] == "" {
+		t.Fatal("expected output guide overview to be populated")
+	}
+	if result.OutputGuide.RiskLevels["critical"] == "" {
+		t.Fatal("expected output guide risk levels to be populated")
 	}
 	if len(result.Resources) == 0 {
 		t.Fatal("expected resources")
