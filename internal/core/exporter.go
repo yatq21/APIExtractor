@@ -23,6 +23,8 @@ func BuildExportRows(result model.ScanResult) []model.ExportRow {
 			DurationMS:   item.ResponseTimeMS,
 			ResponseSize: item.ContentLength,
 			ContentType:  item.ContentType,
+			RiskLevel:    item.RiskLevel,
+			RiskScore:    item.RiskScore,
 			RiskTags:     strings.Join(item.RiskTags, ","),
 			SourceType:   item.SourceType,
 			Confidence:   item.Confidence,
@@ -37,6 +39,9 @@ func BuildExportRows(result model.ScanResult) []model.ExportRow {
 		right := rowPriority(rows[j])
 		if left != right {
 			return left > right
+		}
+		if rows[i].RiskScore != rows[j].RiskScore {
+			return rows[i].RiskScore > rows[j].RiskScore
 		}
 		if rows[i].StatusCode != rows[j].StatusCode {
 			return rows[i].StatusCode > rows[j].StatusCode
@@ -73,6 +78,17 @@ func min(left int, right int) int {
 
 func rowPriority(row model.ExportRow) int {
 	score := 0
+	switch row.RiskLevel {
+	case "critical":
+		score += 40
+	case "high":
+		score += 28
+	case "medium":
+		score += 18
+	case "low":
+		score += 8
+	}
+	score += row.RiskScore
 	if row.Error != "" {
 		score += 1
 	}

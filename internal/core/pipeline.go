@@ -23,6 +23,7 @@ func Run(targetURL string, cfg config.Config) model.ScanResult {
 			ScanTime:      time.Now().Format("2006-01-02 15:04:05"),
 			LogLevel:      cfg.LogLevel,
 		},
+		OutputGuide: buildOutputGuide(),
 		Target: model.TargetInfo{
 			URL:    targetURL,
 			Origin: urlutil.Origin(targetURL),
@@ -81,6 +82,38 @@ func Run(targetURL string, cfg config.Config) model.ScanResult {
 	result.Summary = buildSummary(result)
 
 	return result
+}
+
+func buildOutputGuide() model.OutputGuide {
+	return model.OutputGuide{
+		Overview: map[string]string{
+			"meta":           "扫描任务元信息，包括工具名、版本、扫描ID、扫描时间和日志级别。",
+			"target":         "目标信息和本次实际生效的配置摘要，包括并发、深度、资源上限、是否同源限制等。",
+			"target_url":     "本次扫描入口 URL。",
+			"target_origin":  "从入口 URL 解析出的 origin，通常用于同源拼接和过滤。",
+			"wordlists":      "本次使用的字典清单元数据，区分内置字典和本地字典文件。",
+			"js_files":       "抓取到并参与后续提取的前端源码文件 URL 列表。",
+			"resources":      "目录扫描和页面抓取阶段识别到的有效资源，包含资源类型、分类、来源、是否建议分析等信息。",
+			"api_candidates": "从 HTML、JS、资源正文、OpenAPI、robots、sitemap 等位置提取并归一化后的候选接口。",
+			"api_results":    "对候选接口实际发起请求后的验证结果，包含状态码、响应类型、风险标签、敏感信息命中和风险评分。",
+			"summary":        "本次扫描的汇总统计，便于快速判断覆盖率、成功率、敏感命中数和风险分布。",
+			"errors":         "扫描流程级错误，例如入口无法连接、字典加载失败等。",
+			"budget_hits":    "扫描预算触发记录，例如资源数量超过上限时的裁剪提示。",
+		},
+		RiskLevels: map[string]string{
+			"critical": "高危优先级最高，通常表示接口成功返回且伴随敏感数据、未授权访问或明显暴露迹象。",
+			"high":     "高风险，通常表示已验证到较强的暴露信号，需要优先人工复核。",
+			"medium":   "中风险，通常表示存在暴露面、内部接口、调试信息或文档入口等可利用线索。",
+			"low":      "低风险，通常表示命中了一些弱信号或启发式结果，建议结合上下文判断。",
+			"info":     "信息项，主要用于记录已探测结果，本身不代表直接风险。",
+		},
+		TerminalLegend: []string{
+			"[CRITICAL|80] 表示风险等级为 critical，风险分数为 80，终端输出会按风险从高到低分组展示。",
+			"method/status/time/size/type 用于快速判断接口是否可访问、是否返回业务数据以及响应成本。",
+			"category 表示接口语义分类，例如 public-api、authenticated-api、internal-api、graphql、api-doc。",
+			"tags 是规则打上的风险标签；evidence 是触发该标签的最小证据；curl 可直接复现实验请求。",
+		},
+	}
 }
 
 func builtinWordlists() []model.WordlistMeta {

@@ -45,11 +45,15 @@ func TestBuildExportRowsSortsHighRiskFirst(t *testing.T) {
 				Method:     "GET",
 				APIURL:     "https://example.com/api/low",
 				Confidence: "low",
+				RiskLevel:  "low",
+				RiskScore:  6,
 			},
 			{
 				Method:     "GET",
 				APIURL:     "https://example.com/api/high",
 				Confidence: "high",
+				RiskLevel:  "critical",
+				RiskScore:  80,
 				RiskTags:   []string{"sensitive_data_possible", "unauth_access_possible"},
 			},
 		},
@@ -61,5 +65,30 @@ func TestBuildExportRowsSortsHighRiskFirst(t *testing.T) {
 	}
 	if rows[0].URL != "https://example.com/api/high" {
 		t.Fatal("expected high risk row to sort first")
+	}
+}
+
+func TestBuildExportRowsCarriesRiskLevelAndScore(t *testing.T) {
+	result := model.ScanResult{
+		APIResults: []model.APIResult{
+			{
+				Method:     "POST",
+				APIURL:     "https://example.com/api/orders",
+				RiskLevel:  "high",
+				RiskScore:  42,
+				Confidence: "high",
+			},
+		},
+	}
+
+	rows := BuildExportRows(result)
+	if len(rows) != 1 {
+		t.Fatalf("expected 1 row, got %d", len(rows))
+	}
+	if rows[0].RiskLevel != "high" {
+		t.Fatalf("expected risk level high, got %s", rows[0].RiskLevel)
+	}
+	if rows[0].RiskScore != 42 {
+		t.Fatalf("expected risk score 42, got %d", rows[0].RiskScore)
 	}
 }

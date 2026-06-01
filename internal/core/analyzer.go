@@ -32,6 +32,7 @@ func EnrichAPIResult(result model.APIResult, cfg config.Config) model.APIResult 
 	matches := detectSensitiveMatches(result.ResponseSample, result.ContentType)
 	result.SensitiveMatches = matches
 	result.RiskTags, result.RiskEvidence, result.RiskHints = buildRiskSignals(result, matches, cfg)
+	result.RiskScore, result.RiskLevel = scoreRisk(result)
 	return result
 }
 
@@ -301,4 +302,71 @@ func looksLikeJSON(contentType string, sample string) bool {
 	}
 	trimmed := strings.TrimSpace(sample)
 	return strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")
+}
+
+func scoreRisk(result model.APIResult) (int, string) {
+	score := 0
+	for _, tag := range result.RiskTags {
+		switch tag {
+		case "sensitive_data_possible":
+			score += 45
+		case "unauth_access_possible":
+			score += 30
+		case "internal_api_exposed":
+			score += 26
+		case "admin_api_exposed":
+			score += 24
+		case "authenticated_api_exposed":
+			score += 20
+		case "swagger_exposed":
+			score += 18
+		case "graphql_endpoint_exposed":
+			score += 16
+		case "debug_info_exposed":
+			score += 16
+		case "source_map_exposed":
+			score += 14
+		case "auth_required":
+			score += 10
+		case "redirect_to_login":
+			score += 8
+		case "forbidden":
+			score += 6
+		case "large_json_response":
+			score += 6
+		case "low_confidence":
+			score -= 8
+		case "static_resource":
+			score -= 12
+		}
+	}
+
+	if result.StatusCode >= 200 && result.StatusCode < 300 {
+		score += 4
+	}
+	if result.StatusCode == 0 && result.ErrorReason != "" {
+		score -= 6
+	}
+	switch result.Confidence {
+	case "high":
+		score += 3
+	case "low":
+		score -= 4
+	}
+	if score < 0 {
+		score = 0
+	}
+
+	switch {
+	case score >= 55:
+		return score, "critical"
+	case score >= 35:
+		return score, "high"
+	case score >= 18:
+		return score, "medium"
+	case score > 0:
+		return score, "low"
+	default:
+		return score, "info"
+	}
 }
