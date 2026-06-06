@@ -84,7 +84,11 @@ func CleanWordlistEntries(items []string) []string {
 			continue
 		}
 		cleaned = strings.ReplaceAll(cleaned, "\\", "/")
-		if !strings.HasPrefix(cleaned, "/") && !strings.HasPrefix(cleaned, "http://") && !strings.HasPrefix(cleaned, "https://") {
+		lower := strings.ToLower(cleaned)
+		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+			continue
+		}
+		if !strings.HasPrefix(cleaned, "/") {
 			cleaned = "/" + cleaned
 		}
 		if _, exists := seen[cleaned]; exists {
@@ -103,10 +107,18 @@ func BuildScanTargets(targetURL string, entries []string) []string {
 	out := make([]string, 0, len(entries))
 	seen := make(map[string]struct{})
 	for _, item := range entries {
-		resolved := item
-		if strings.HasPrefix(item, "/") {
-			resolved = origin + item
+		cleaned := strings.TrimSpace(item)
+		if cleaned == "" {
+			continue
 		}
+		lower := strings.ToLower(cleaned)
+		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+			continue
+		}
+		if !strings.HasPrefix(cleaned, "/") {
+			cleaned = "/" + cleaned
+		}
+		resolved := origin + cleaned
 		if _, exists := seen[resolved]; exists {
 			continue
 		}

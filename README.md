@@ -13,6 +13,7 @@ APIExtractor 是一个面向授权安全测试、SRC 漏洞挖掘和接口安全
 - 使用 fetch、axios、XHR、jQuery、对象属性、字符串等规则做兜底提取；这些是启发式线索，不是 AST 级还原。
 - 规范化候选 URL，过滤明显静态资源，保留来源 URL、来源类型、发现规则、method hint、置信度和标签。
 - 默认真实请求仅使用 GET 做安全验证。POST/PUT/DELETE/PATCH 等只作为 `MethodGuess` / method hint 保留，不主动构造真实非 GET 请求。
+- 显式 `-cookie` 会随入口 HTML、源码资源、目录扫描和 API 验证请求透传；工具不会自动读取浏览器 Cookie，也不会做登录态推断或复用。
 - 记录状态码、耗时、响应大小、Content-Type、响应摘要、错误类型、风险标签、风险证据和可复核 curl。
 - 对 Next、Nuxt、Vite、Webpack、Angular、Vue、React 做轻量特征识别，结果进入资源 tags；不承诺完整 runtime、路由或 chunk 还原。
 - 支持终端表格输出和 JSON 文件输出。
@@ -71,7 +72,7 @@ go run . -u https://example.com -format json -o output/result.json
 - `-allow-cross-origin`：允许保留跨域候选接口，默认关闭。
 - `-header`：自定义请求头，可重复。
 - `-cookie`：显式 Cookie 请求头。
-- `-wordlist` / `-dict`：本地字典文件。
+- `-wordlist` / `-dict`：本地字典文件；默认只接受相对路径项，过滤 `http://` / `https://` 完整 URL。
 - `-no-dir-scan`：关闭字典资源发现。
 - `-c` / `-concurrency`：请求并发数。
 
@@ -79,9 +80,11 @@ go run . -u https://example.com -format json -o output/result.json
 
 - 默认真实请求只做 GET 安全验证；非 GET 方法只作为前端 method hint 输出。
 - SourceMap `sourcesContent` 属于有限“还原源码线索”，普通正则匹配属于兜底提取，两者会用 `SourceType` / `DiscoverRule` / tags 区分。
+- SourceMap 只有 `sources` 而没有 `sourcesContent` 时，只记录 sources-only 资源标签，不把源码文件名误当 API。
 - Next/Nuxt/Vite/Webpack/Angular/Vue/React 只做轻量特征识别，不做完整构建产物还原。
 - 风险标签、敏感字段命中和风险证据只表示“值得人工复核”，不能直接作为漏洞结论。
-- 当前不包含登录态自动复用、HAR/cURL 导入、Playwright/CDP 动态抓流量、签名参数恢复、完整 AST 分析、自动漏洞利用。
+- 字典增强只接受本地导入、离线维护和可审计版本化；普通扫描不默认联网拉取 GitHub 或其他远程字典。
+- 当前不包含登录态自动对比、HAR/Burp 深度导入、Playwright/CDP 动态抓流量、框架级路由还原、完整 AST 分析、真实非 GET 验证、远程字典自动更新、签名参数恢复、自动漏洞利用。
 
 ## 合法使用说明
 

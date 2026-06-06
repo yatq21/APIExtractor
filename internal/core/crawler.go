@@ -31,6 +31,9 @@ func FetchURL(rawURL string, cfg config.Config) (string, error) {
 	for key, value := range cfg.DefaultHeaders {
 		req.Header.Set(key, value)
 	}
+	if cfg.Cookies != "" {
+		req.Header.Set("Cookie", cfg.Cookies)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
