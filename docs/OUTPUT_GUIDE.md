@@ -2,6 +2,10 @@
 
 这份文档用于解释 `APIExtractor` 的终端输出和 JSON 输出分别表示什么，方便开发联调、结果复核和技术分享。
 
+## 0. v0.1.2 边界说明
+
+当前 v0.1.2 是端到端 MVP 闭环，不是完整前端反编译器，也不是自动漏洞扫描器。请求验证阶段真实请求固定为 GET；`POST` / `PUT` / `DELETE` / `PATCH` 等只作为 `method_guess`、method hint 或 risk hint 展示，不主动构造真实非 GET 请求。前端框架能力仅为 Next/Nuxt/Vite/Webpack/Angular/Vue/React 的轻量特征识别和标签化输出，不做完整框架路由还原。SourceMap 只做有限 `sourcesContent` 提取，sources-only 元数据不会被当作 API。风险标签表示 possible / 人工复核线索，不是漏洞成立结论。字典增强只走本地导入、离线维护和可审计版本化路线，不默认联网拉 GitHub 字典。动态浏览器采集、HAR/Burp 深度导入、登录态自动对比、框架级路由还原、完整 AST、真实非 GET 验证和远程字典自动更新不进入 v0.1.2。
+
 ## 1. 整体结构
 
 当使用：
@@ -60,7 +64,7 @@ go run . -u http://127.0.0.1:18080 -format json -o output/result.json
 
 - `raw_value`：原始提取值
 - `normalized_url`：归一化后的完整 URL
-- `method_guess`：方法猜测，例如 `GET`、`POST`
+- `method_guess`：方法猜测，例如 `GET`、`POST`；非 GET 只表示前端线索，不代表工具会真实发起非 GET 请求
 - `category`：接口语义分类
 - `discover_rule`：命中的提取规则
 - `confidence`：提取可信度
@@ -69,18 +73,18 @@ go run . -u http://127.0.0.1:18080 -format json -o output/result.json
 
 ### `api_results`
 
-这是最核心的输出，表示工具已经真正请求过这些候选接口。
+这是最核心的输出，表示工具已经用 GET 受控验证过这些候选接口。
 
 重点字段：
 
 - `api_url`：接口地址
-- `method`：请求方法
+- `method`：真实请求方法；当前 v0.1.2 固定为 `GET`
 - `status_code`：HTTP 状态码
 - `content_length`：响应长度
 - `response_time`：响应耗时，单位毫秒
 - `content_type`：响应类型
 - `response_sample`：响应预览
-- `risk_tags`：风险标签
+- `risk_tags`：风险标签，表示 possible / 人工复核线索，不是漏洞成立结论
 - `sensitive_matches`：敏感信息命中
 - `risk_evidence`：触发风险标签的最小证据
 - `risk_score`：风险分数
@@ -145,14 +149,14 @@ go run . -u http://127.0.0.1:18080 -format json -o output/result.json
 2. 再看 URL、方法、状态码：判断接口是否真的可达
 3. 看 `category`：判断是公开接口、鉴权接口、内部接口还是文档入口
 4. 看 `tags` 和 `evidence`：判断为什么被判成这个风险
-5. 看 `curl`：需要复现时可直接拿去验证
+5. 看 `curl`：需要复现时可直接拿去验证；当前生成的 curl 也固定使用 GET
 
 ## 6. 实际作用
 
 这份输出的实际价值主要有三点：
 
 - 帮助从页面、JS、文档、字典路径中补足 API 入口
-- 帮助对候选接口做真实请求验证，而不是只停留在字符串提取
+- 帮助对候选接口做 GET 受控验证，而不是只停留在字符串提取
 - 帮助按风险高低组织结果，优先复核最值得关注的接口
 
 ## 7. 推荐汇报方式

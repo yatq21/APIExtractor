@@ -389,21 +389,76 @@ func TestCleanWordlistEntriesAndBuildTargets(t *testing.T) {
 		"# comment",
 		"api",
 		"/api",
+		"api/v1",
 		"/admin  # inline",
 		"\\swagger",
+		"https://evil.example/x",
+		"http://other.example/y",
 	})
-	if len(items) != 3 {
-		t.Fatalf("expected 3 cleaned items, got %d", len(items))
+	if len(items) != 4 {
+		t.Fatalf("expected 4 cleaned items, got %d: %#v", len(items), items)
+	}
+	if slices.Contains(items, "https://evil.example/x") || slices.Contains(items, "http://other.example/y") {
+		t.Fatal("expected absolute URL wordlist entries to be filtered")
 	}
 	targets := BuildScanTargets("https://example.com/path/index.html", items)
 	if !slices.Contains(targets, "https://example.com/api") {
 		t.Fatal("expected /api target")
+	}
+	if !slices.Contains(targets, "https://example.com/api/v1") {
+		t.Fatal("expected /api/v1 target")
 	}
 	if !slices.Contains(targets, "https://example.com/admin") {
 		t.Fatal("expected /admin target")
 	}
 	if !slices.Contains(targets, "https://example.com/swagger") {
 		t.Fatal("expected /swagger target")
+	}
+	directTargets := BuildScanTargets("https://example.com/path/index.html", []string{"api/raw", "https://evil.example/x"})
+	if !slices.Contains(directTargets, "https://example.com/api/raw") {
+		t.Fatal("expected BuildScanTargets to resolve relative entries")
+	}
+	if slices.Contains(directTargets, "https://evil.example/x") {
+		t.Fatal("expected BuildScanTargets to filter absolute URL entries")
+	}
+}
+
+func TestScanDirectoryResourcesKeepsUnauthorizedAndForbidden(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.Path {
+		case "/private":
+			http.Error(w, "login required", http.StatusUnauthorized)
+		case "/admin":
+			http.Error(w, "forbidden", http.StatusForbidden)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	cfg := config.Default()
+	cfg.MaxResources = 5
+	resources, _ := ScanDirectoryResources([]string{server.URL + "/private", server.URL + "/admin"}, cfg)
+	if len(resources) != 2 {
+		t.Fatalf("expected 2 protected resources, got %d: %#v", len(resources), resources)
+	}
+
+	byPath := make(map[string]model.ResourceRecord, len(resources))
+	for _, resource := range resources {
+		byPath[resource.Path] = resource
+		if resource.FetchError != "" {
+			t.Fatalf("expected protected resource not to have fetch error, got %q", resource.FetchError)
+		}
+		if resource.ShouldAnalyze {
+			t.Fatal("expected protected resource to be retained but not analyzed")
+		}
+	}
+	if byPath["/private"].StatusCode != http.StatusUnauthorized || !containsTag(byPath["/private"].Tags, "auth_required") {
+		t.Fatalf("expected 401 auth_required resource, got %#v", byPath["/private"])
+	}
+	if byPath["/admin"].StatusCode != http.StatusForbidden || !containsTag(byPath["/admin"].Tags, "forbidden") {
+		t.Fatalf("expected 403 forbidden resource, got %#v", byPath["/admin"])
 	}
 }
 
@@ -711,35 +766,45 @@ func TestFilterUnverifiedCandidatesRespectsMethod(t *testing.T) {
 }
 
 func TestRequestAPIUsesGETForNonGETMethodHint(t *testing.T) {
-	var gotMethod string
+	gotMethods := make(map[string]string)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotMethod = r.Method
+		gotMethods[r.URL.Path] = r.Method
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer server.Close()
 
 	cfg := config.Default()
-	candidate := model.APICandidate{
-		NormalizedURL: server.URL + "/api/v1/orders",
-		MethodGuess:   http.MethodPost,
-		Category:      "authenticated-api",
+	cases := []struct {
+		path string
+		hint string
+	}{
+		{path: "/api/v1/orders", hint: http.MethodPost},
+		{path: "/api/v1/users/1", hint: http.MethodDelete},
 	}
-	result := RequestAPI(candidate, cfg)
 
-	if gotMethod != http.MethodGet {
-		t.Fatalf("expected GET request, got %s", gotMethod)
-	}
-	if candidate.MethodGuess != http.MethodPost {
-		t.Fatalf("expected candidate POST hint to be preserved, got %s", candidate.MethodGuess)
-	}
-	if result.Method != http.MethodGet {
-		t.Fatalf("expected GET result method, got %s", result.Method)
-	}
-	if !containsTag(result.RiskHints, "method_hint_only") || !containsTag(result.RiskHints, "method_hint:POST") {
-		t.Fatalf("expected method hint risk hints, got %#v", result.RiskHints)
-	}
-	if !strings.Contains(result.CurlCommand, "-X GET") || strings.Contains(result.CurlCommand, "-X POST") {
-		t.Fatalf("expected GET-only curl command, got %s", result.CurlCommand)
+	for _, tc := range cases {
+		candidate := model.APICandidate{
+			NormalizedURL: server.URL + tc.path,
+			MethodGuess:   tc.hint,
+			Category:      "authenticated-api",
+		}
+		result := RequestAPI(candidate, cfg)
+
+		if gotMethods[tc.path] != http.MethodGet {
+			t.Fatalf("expected GET request for %s hint, got %s", tc.hint, gotMethods[tc.path])
+		}
+		if candidate.MethodGuess != tc.hint {
+			t.Fatalf("expected candidate method hint to be preserved, got %s", candidate.MethodGuess)
+		}
+		if result.Method != http.MethodGet {
+			t.Fatalf("expected GET result method, got %s", result.Method)
+		}
+		if !containsTag(result.RiskHints, "method_hint_only") || !containsTag(result.RiskHints, "method_hint:"+tc.hint) {
+			t.Fatalf("expected method hint risk hints for %s, got %#v", tc.hint, result.RiskHints)
+		}
+		if !strings.Contains(result.CurlCommand, "-X GET") || strings.Contains(result.CurlCommand, "-X "+tc.hint) {
+			t.Fatalf("expected GET-only curl command, got %s", result.CurlCommand)
+		}
 	}
 }

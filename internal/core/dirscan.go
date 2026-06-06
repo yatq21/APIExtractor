@@ -174,15 +174,23 @@ func probeResource(ctx context.Context, index int, rawURL string, cfg config.Con
 	}
 	defer resp.Body.Close()
 
+	record.StatusCode = resp.StatusCode
+	record.Type = classifyResourceType(rawURL, resp.Header.Get("Content-Type"))
+	record.ContentType = resp.Header.Get("Content-Type")
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		record.ShouldAnalyze = false
+		if resp.StatusCode == http.StatusUnauthorized {
+			record.Tags = mergeStringTags(discoveryTags(record.Type, rawURL, ""), []string{"auth_required"})
+		} else {
+			record.Tags = mergeStringTags(discoveryTags(record.Type, rawURL, ""), []string{"forbidden"})
+		}
+		return record
+	}
 	if resp.StatusCode >= 400 {
-		record.StatusCode = resp.StatusCode
 		record.FetchError = http.StatusText(resp.StatusCode)
 		record.ErrorType = "http_" + strings.ToLower(strings.ReplaceAll(http.StatusText(resp.StatusCode), " ", "_"))
 		return record
 	}
-	record.StatusCode = resp.StatusCode
-	record.Type = classifyResourceType(rawURL, resp.Header.Get("Content-Type"))
-	record.ContentType = resp.Header.Get("Content-Type")
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, int64(cfg.MaxResponsePreview)))
 	if readErr == nil {
 		record.BodyPreview = strings.TrimSpace(string(body))
